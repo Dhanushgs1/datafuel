@@ -4,6 +4,7 @@ import { Card, PageHeader, Segmented } from '../components/Layout'
 import { RankChart, Sparkline } from '../components/Charts'
 import { Badge, Drawer, Stat, btn, input, inputAuto, td, th } from '../components/Stat'
 import { useStored } from '../business'
+import { LIVE } from '../live'
 import { PRODUCTS, formatVolume, generateHistory, isoDay, latest, pageOf, rankChange, seedKeywords, toCsv, type TrackedKeyword } from '../data'
 
 type SortKey = 'keyword' | 'volume' | 'organic' | 'sponsored' | 'change'
@@ -134,6 +135,7 @@ export function KeywordTracker() {
         </>}
       />
 
+      {LIVE.live && <p className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Marketplace APIs don't report search ranks, so Datafuel needs its own daily rank checker. That service isn't built yet: <b>ranks for keywords you add are simulated</b>.</p>}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Stat label="Tracked keywords" value={String(stats.total)} hint="across all FSNs" />
         <Stat label="Average organic rank" value={stats.avg ? `#${stats.avg.toFixed(1)}` : '—'} hint="ranked keywords only" />

@@ -19,6 +19,8 @@ export type Product = {
   reviews: number
   returnRate: number // 0..1
   listingStatus: 'Active' | 'Inactive' | 'Out of stock'
+  channel?: string
+  costEstimated?: boolean // true until the seller enters a real landed cost
 }
 
 const EXTRA = [
@@ -80,13 +82,14 @@ export const SALES: DaySales[] = CATALOG.flatMap((p, pi) => {
 export type Campaign = {
   id: string
   name: string
-  type: 'Product Listing Ads' | 'Display Ads' | 'Brand Ads'
+  type: 'Product Listing Ads' | 'Display Ads' | 'Brand Ads' | 'Sponsored Products'
   fsns: string[]
   status: 'Live' | 'Paused' | 'Ended'
   dailyBudget: number
   bidStrategy: 'Auto' | 'Manual CPC'
   cpc: number
   startDate: string
+  channel?: string
 }
 
 export const SEED_CAMPAIGNS: Campaign[] = [
@@ -100,7 +103,18 @@ export const SEED_CAMPAIGNS: Campaign[] = [
 
 export type CampaignDay = { date: string; id: string; spend: number; impressions: number; clicks: number; orders: number; sales: number }
 
+/** Real daily ad rows from the API, keyed by campaign id (filled by src/live.ts). */
+export const LIVE_AD_DAYS: Record<string, CampaignDay[]> = {}
+
 export function campaignDays(c: Campaign): CampaignDay[] {
+  const real = LIVE_AD_DAYS[c.id]
+  if (real || STORE.live) {
+    const byDate = new Map((real ?? []).map((d) => [d.date, d]))
+    return Array.from({ length: DAYS }, (_, k) => {
+      const date = isoDay(-(DAYS - 1 - k))
+      return byDate.get(date) ?? { date, id: c.id, spend: 0, impressions: 0, clicks: 0, orders: 0, sales: 0 }
+    })
+  }
   const r = rng(hash(c.id + c.name))
   const quality = 0.6 + r() * 0.9
   const avgPrice = c.fsns.reduce((s, f) => s + (CATALOG.find((p) => p.fsn === f)?.price ?? 0), 0) / c.fsns.length
@@ -139,18 +153,23 @@ export function inLastDays(date: string, days: number, offset = 0) {
   return date > isoDay(-(days + offset)) && date <= isoDay(-offset)
 }
 
-/** useState backed by localStorage. */
+/** Storage settings: live data gets its own namespace so sample edits never leak into it. */
+export const STORE = { live: false, volatile: new Set<string>() }
+
+/** useState backed by localStorage. Keys in STORE.volatile are not persisted in live mode. */
 export function useStored<T>(key: string, initial: T | (() => T)) {
+  const full = (STORE.live ? 'datafuel:live:' : 'datafuel:') + key
+  const persist = !(STORE.live && STORE.volatile.has(key))
   const [v, setV] = useState<T>(() => {
     try {
-      const s = localStorage.getItem('datafuel:' + key)
+      const s = persist ? localStorage.getItem(full) : null
       if (s) return JSON.parse(s) as T
     } catch { /* ignore bad JSON */ }
     return typeof initial === 'function' ? (initial as () => T)() : initial
   })
   useEffect(() => {
-    localStorage.setItem('datafuel:' + key, JSON.stringify(v))
-  }, [key, v])
+    if (persist) localStorage.setItem(full, JSON.stringify(v))
+  }, [full, persist, v])
   return [v, setV] as const
 }
 

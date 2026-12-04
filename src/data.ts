@@ -15,10 +15,13 @@ export type TrackedKeyword = {
   addedAt: string
 }
 
+/** Turned off in live mode so sample keywords aren't shown against real products. */
+export const SAMPLE_KEYWORDS = { on: true }
+
 export const HISTORY_DAYS = 30
 export const RESULTS_PER_PAGE = 40 // Flipkart search shows ~40 listings per page
 
-export const PRODUCTS = [
+export const PRODUCTS: { fsn: string; product: string; category: string }[] = [
   { fsn: 'MOBGHWFHUYWGB5F2', product: 'Nova X5 5G (Midnight Blue, 128 GB)', category: 'Mobiles' },
   { fsn: 'ACCGF3ZYH8RZQKXN', product: 'BassPods Pro TWS Earbuds', category: 'Audio' },
   { fsn: 'SMWGJ7Q9PZHZ8YVE', product: 'FitPulse 2 Smartwatch 1.96"', category: 'Wearables' },
@@ -89,6 +92,7 @@ export function generateHistory(seedText: string, days = HISTORY_DAYS): RankPoin
 }
 
 export function seedKeywords(): TrackedKeyword[] {
+  if (!SAMPLE_KEYWORDS.on) return []
   return SEED_KEYWORDS.map(([keyword, pi, volume], i) => {
     const p = PRODUCTS[pi]
     return {

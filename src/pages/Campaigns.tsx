@@ -5,6 +5,7 @@ import { TrendChart } from '../components/Charts'
 import { Badge, Drawer, Stat, btn, input, td, th } from '../components/Stat'
 import { CATALOG, SEED_CAMPAIGNS, campaignDays, downloadCsv, inLastDays, inr, num, pct, sum, useStored, type Campaign } from '../business'
 import { isoDay } from '../data'
+import { LIVE } from '../live'
 
 export function Campaigns() {
   const [campaigns, setCampaigns] = useStored<Campaign[]>('campaigns', SEED_CAMPAIGNS)
@@ -30,13 +31,14 @@ export function Campaigns() {
 
   return (
     <>
-      <PageHeader title="Campaigns" subtitle="Manage Flipkart Ads: Product Listing, Display and Brand campaigns"
+      <PageHeader title="Campaigns" subtitle={LIVE.live ? 'Sponsored ads performance from your connected ad accounts' : 'Manage Flipkart Ads: Product Listing, Display and Brand campaigns'}
         actions={<>
           <Segmented label="Date range" value={range} onChange={setRange} options={[{ value: 7, label: '7D' }, { value: 14, label: '14D' }, { value: 30, label: '30D' }]} />
           <button className={btn.secondary} onClick={() => downloadCsv(`campaigns-${isoDay(0)}.csv`, ['Campaign', 'Type', 'Status', 'Daily budget', 'Spend', 'Sales', 'ROAS', 'ACoS', 'Clicks', 'CTR', 'Orders'],
             rows.map((r) => [r.c.name, r.c.type, r.c.status, r.c.dailyBudget, r.spend, r.sales, r.roas.toFixed(2), pct(r.acos), r.clicks, pct(r.ctr, 2), r.orders]))}><Download className="size-4" />Export</button>
-          <button className={btn.primary} onClick={() => setCreating(true)}><Plus className="size-4" />New campaign</button>
+          {!LIVE.live && <button className={btn.primary} onClick={() => setCreating(true)}><Plus className="size-4" />New campaign</button>}
         </>} />
+      {LIVE.live && <p className="mb-6 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">Showing synced Amazon Ads campaigns. Budget and status changes made here are not sent to Amazon yet. Flipkart Ads needs partner API access.</p>}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <Stat label="Spend" value={inr(tot.spend, true)} hint={`last ${range} days`} />

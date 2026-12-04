@@ -3,12 +3,13 @@ import {
   BarChart3, Bell, Boxes, ChevronDown, Gauge, IndianRupee, LayoutDashboard, Megaphone, Menu, Package, Search, Settings, ShoppingBag, Sparkles, Store, X, Zap,
 } from 'lucide-react'
 import { navigate } from '../router'
+import { CHANNEL_LABEL, LIVE, setChannel, type Channel } from '../live'
 
 type NavItem = { label: string; path: string; icon: typeof Gauge; badge?: string }
 
 export const NAV: { group: string; items: NavItem[] }[] = [
   {
-    group: 'Flipkart',
+    group: 'Marketplace',
     items: [
       { label: 'Dashboard', path: '/flipkart/dashboard', icon: LayoutDashboard },
       { label: 'Keyword Tracker', path: '/flipkart/keyword-tracker', icon: Search },
@@ -34,6 +35,15 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   },
 ]
 
+export function ago(t: number | null) {
+  if (!t) return 'never'
+  const m = Math.round((Date.now() - t) / 60000)
+  if (m < 1) return 'just now'
+  if (m < 60) return `${m} min ago`
+  if (m < 1440) return `${Math.round(m / 60)} h ago`
+  return `${Math.round(m / 1440)} d ago`
+}
+
 function Logo() {
   return (
     <button onClick={() => navigate('/flipkart/dashboard')} className="flex items-center gap-2.5 px-5 py-5 text-left">
@@ -52,8 +62,8 @@ function Sidebar({ path, onNavigate }: { path: string; onNavigate: () => void })
       <div className="mx-4 mb-4 flex items-center gap-2 rounded-lg bg-slate-800 px-3 py-2 text-sm">
         <ShoppingBag className="size-4 text-sky-400" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium text-slate-100">Nova Electronics</p>
-          <p className="text-xs text-slate-400">Flipkart · Seller ID FK-28813</p>
+          <p className="truncate font-medium text-slate-100">{LIVE.live ? 'My store' : 'Nova Electronics (sample)'}</p>
+          <p className="text-xs text-slate-400">{LIVE.live ? LIVE.channels.map((c) => CHANNEL_LABEL[c]).join(' + ') : 'Connect a marketplace to see your data'}</p>
         </div>
         <ChevronDown className="size-4 text-slate-500" />
       </div>
@@ -84,9 +94,8 @@ function Sidebar({ path, onNavigate }: { path: string; onNavigate: () => void })
         ))}
       </div>
       <div className="border-t border-slate-800 p-4 text-xs text-slate-400">
-        <p className="font-medium text-slate-200">Growth plan</p>
-        <p className="mt-0.5">14 of 500 keywords tracked</p>
-        <div className="mt-2 h-1.5 rounded-full bg-slate-800"><div className="h-full w-[3%] rounded-full bg-fuel-500" /></div>
+        <p className="font-medium text-slate-200">{LIVE.live ? 'Live data' : 'Sample data'}</p>
+        <p className="mt-0.5">{LIVE.live ? `Last synced ${ago(LIVE.lastSyncAt)}` : LIVE.apiUp ? 'API running, nothing connected yet' : 'API server not running'}</p>
       </div>
     </nav>
   )
@@ -116,9 +125,21 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
             <input placeholder="Search products, FSNs, keywords…" className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-3 text-sm outline-none focus:border-fuel-500 focus:bg-white focus:ring-2 focus:ring-fuel-500/20" />
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 md:flex">
-              <span className="size-1.5 rounded-full bg-emerald-500" /> Synced 12 min ago
-            </span>
+            {LIVE.live && LIVE.channels.length > 1 && (
+              <select value={LIVE.channel} onChange={(e) => setChannel(e.target.value as Channel)} aria-label="Channel"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-fuel-500">
+                {(['all', ...LIVE.channels] as Channel[]).map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}
+              </select>
+            )}
+            {LIVE.live ? (
+              <span className="hidden items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 md:flex">
+                <span className="size-1.5 rounded-full bg-emerald-500" /> Synced {ago(LIVE.lastSyncAt)}
+              </span>
+            ) : (
+              <button onClick={() => navigate('/marketplaces')} className="hidden items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100 md:flex">
+                <span className="size-1.5 rounded-full bg-amber-500" /> Sample data · Connect store
+              </button>
+            )}
             <button className="relative rounded-md p-2 text-slate-600 hover:bg-slate-100" aria-label="Notifications">
               <Bell className="size-5" />
               <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-fuel-500" />
@@ -126,7 +147,15 @@ export function Layout({ path, children }: { path: string; children: ReactNode }
             <span className="grid size-8 place-items-center rounded-full bg-slate-900 text-xs font-semibold text-white">NE</span>
           </div>
         </header>
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+          {!LIVE.live && path !== '/marketplaces' && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+              <span>You're looking at <b>sample data</b>. Connect Amazon or Flipkart to see your own store.</span>
+              <button onClick={() => navigate('/marketplaces')} className="rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-800">Connect marketplaces</button>
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   )

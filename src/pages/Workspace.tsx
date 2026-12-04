@@ -1,45 +1,145 @@
-import { useState } from 'react'
-import { Check, Plug, Trash2, UserPlus } from 'lucide-react'
-import { Card, PageHeader } from '../components/Layout'
+import { useEffect, useState } from 'react'
+import { Check, Plug, RefreshCw, Trash2, UserPlus } from 'lucide-react'
+import { Card, PageHeader, ago } from '../components/Layout'
+import { LIVE } from '../live'
 import { Badge, btn, input, inputAuto } from '../components/Stat'
 import { useStored } from '../business'
 
-const MARKETPLACES = [
-  { id: 'flipkart', name: 'Flipkart', desc: 'Seller Hub orders, listings, Flipkart Ads and search ranks', color: 'bg-sky-500' },
-  { id: 'amazon', name: 'Amazon India', desc: 'Seller Central sales, Sponsored Products and inventory', color: 'bg-amber-500' },
-  { id: 'meesho', name: 'Meesho', desc: 'Supplier panel orders, returns and payouts', color: 'bg-pink-500' },
-  { id: 'myntra', name: 'Myntra', desc: 'Partner portal sales and catalog', color: 'bg-rose-500' },
-  { id: 'jiomart', name: 'JioMart', desc: 'Seller orders and listing health', color: 'bg-blue-700' },
-  { id: 'shopify', name: 'Shopify', desc: 'Your own D2C store orders and products', color: 'bg-emerald-600' },
+type Conn = {
+  provider: 'amazon_sp' | 'amazon_ads' | 'flipkart'
+  label: string
+  covers: string
+  configured: boolean
+  connected: boolean
+  accountName: string | null
+  status: string | null
+  lastSyncAt: number | null
+  lastError: string | null
+  lastResult: string | null
+}
+
+const LOOK: Record<Conn['provider'], { color: string; letter: string }> = {
+  amazon_sp: { color: 'bg-amber-500', letter: 'a' },
+  amazon_ads: { color: 'bg-slate-900', letter: 'a' },
+  flipkart: { color: 'bg-sky-500', letter: 'F' },
+}
+
+const SOON = [
+  { name: 'Flipkart Ads', desc: 'No public API: Flipkart opens it to approved ad-tech partners only. Apply for partner access to enable.' },
+  { name: 'Meesho', desc: 'Supplier panel orders, returns and payouts' },
+  { name: 'Myntra', desc: 'Partner portal sales and catalog' },
+  { name: 'Shopify', desc: 'Your own D2C store orders and products' },
 ]
 
 export function Marketplaces() {
-  const [connected, setConnected] = useStored<string[]>('connected', ['flipkart'])
+  const [conns, setConns] = useState<Conn[] | null>(null)
+  const [mock, setMock] = useState(false)
+  const [apiDown, setApiDown] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
-  const toggle = (id: string) => {
-    if (connected.includes(id)) { setConnected((c) => c.filter((x) => x !== id)); return }
-    setBusy(id)
-    setTimeout(() => { setConnected((c) => [...c, id]); setBusy(null) }, 1000)
+  const params = new URLSearchParams(window.location.search)
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(
+    params.get('error') ? { tone: 'err', text: params.get('error')! } : params.get('connected') ? { tone: 'ok', text: 'Connected. The first sync has started and takes a minute or two.' } : null,
+  )
+
+  const load = async () => {
+    try {
+      const r = await fetch('/api/connections')
+      if (!r.ok || !r.headers.get('content-type')?.includes('json')) throw new Error()
+      const j = await r.json()
+      setConns(j.connections)
+      setMock(j.mock)
+      setApiDown(false)
+    } catch {
+      setApiDown(true)
+    }
   }
+
+  useEffect(() => {
+    if (params.has('error') || params.has('connected')) window.history.replaceState({}, '', '/marketplaces')
+    void load()
+  }, [])
+  // Poll while a sync is running.
+  useEffect(() => {
+    if (!conns?.some((c) => c.status === 'syncing')) return
+    const t = setTimeout(load, 2000)
+    return () => clearTimeout(t)
+  }, [conns])
+
+  const sync = async (p: string) => {
+    setBusy(p)
+    const r = await fetch(`/api/connections/${p}/sync`, { method: 'POST' }).then((x) => x.json())
+    setBusy(null)
+    setNotice(r.ok ? { tone: 'ok', text: `Synced: ${r.message}. Reload to see the new data.` } : { tone: 'err', text: r.message })
+    void load()
+  }
+  const disconnect = async (c: Conn) => {
+    if (!confirm(`Disconnect ${c.label}? Its synced data will be removed from Datafuel.`)) return
+    await fetch(`/api/connections/${c.provider}`, { method: 'DELETE' })
+    void load()
+  }
+
   return (
     <>
-      <PageHeader title="Marketplaces" subtitle="Connect the channels you sell on. Datafuel syncs them every few hours." />
+      <PageHeader title="Marketplaces" subtitle="Connect the channels you sell on. Datafuel syncs them automatically every few hours."
+        actions={LIVE.live || conns?.some((c) => c.lastSyncAt) ? <button className={btn.secondary} onClick={() => window.location.assign('/flipkart/dashboard')}>Open dashboard</button> : undefined} />
+
+      {notice && (
+        <div className={`mb-6 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${notice.tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-red-200 bg-red-50 text-red-900'}`}>
+          <span>{notice.text}</span><button onClick={() => setNotice(null)} aria-label="Dismiss">✕</button>
+        </div>
+      )}
+      {mock && <div className="mb-6 rounded-xl border border-fuel-500/30 bg-fuel-50 px-4 py-3 text-sm text-fuel-700"><b>Test mode:</b> the server is using simulated Amazon and Flipkart APIs (MOCK_MARKETPLACES=1). Connecting works end to end with fake data.</div>}
+      {apiDown && (
+        <Card className="mb-6 p-5 text-sm">
+          <h2 className="font-semibold text-slate-900">The Datafuel API server isn't running</h2>
+          <p className="mt-1 text-slate-600">Connecting a marketplace needs the backend. Start it with <code className="rounded bg-slate-100 px-1.5 py-0.5">npm run server</code> (or <code className="rounded bg-slate-100 px-1.5 py-0.5">npm run server:mock</code> to test without API keys), then reload this page.</p>
+        </Card>
+      )}
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {MARKETPLACES.map((m) => {
-          const on = connected.includes(m.id)
-          return (
-            <Card key={m.id} className="flex flex-col p-5">
-              <div className="flex items-center gap-3">
-                <span className={`grid size-10 place-items-center rounded-lg text-lg font-bold text-white ${m.color}`}>{m.name[0]}</span>
-                <div className="flex-1"><h3 className="font-semibold">{m.name}</h3>{on ? <Badge tone="green">Connected</Badge> : <Badge>Not connected</Badge>}</div>
+        {(conns ?? []).map((c) => (
+          <Card key={c.provider} className="flex flex-col p-5">
+            <div className="flex items-center gap-3">
+              <span className={`grid size-10 place-items-center rounded-lg text-lg font-bold text-white ${LOOK[c.provider].color}`}>{LOOK[c.provider].letter}</span>
+              <div className="min-w-0 flex-1">
+                <h3 className="font-semibold">{c.label}</h3>
+                {!c.connected ? <Badge>Not connected</Badge> : c.status === 'syncing' ? <Badge tone="blue">Syncing…</Badge> : c.status === 'error' ? <Badge tone="red">Sync failed</Badge> : <Badge tone="green">Connected</Badge>}
               </div>
-              <p className="mt-3 flex-1 text-sm text-slate-500">{m.desc}</p>
-              <button onClick={() => toggle(m.id)} disabled={busy === m.id} className={`${on ? btn.secondary : btn.primary} mt-4 justify-center`}>
-                {busy === m.id ? 'Connecting…' : on ? <><Check className="size-4" />Disconnect</> : <><Plug className="size-4" />Connect</>}
-              </button>
-            </Card>
-          )
-        })}
+            </div>
+            <p className="mt-3 text-sm text-slate-500">{c.covers}</p>
+            {c.connected && (
+              <dl className="mt-3 space-y-1 text-xs text-slate-600">
+                <div><dt className="inline text-slate-400">Account: </dt><dd className="inline">{c.accountName}</dd></div>
+                <div><dt className="inline text-slate-400">Last sync: </dt><dd className="inline">{ago(c.lastSyncAt)}</dd></div>
+                {c.lastResult && c.status !== 'error' && <div className="text-slate-400">{c.lastResult}</div>}
+              </dl>
+            )}
+            {c.lastError && <p className="mt-3 rounded-lg bg-red-50 p-2.5 text-xs text-red-800">{c.lastError}</p>}
+            {!c.configured && !c.connected && <p className="mt-3 rounded-lg bg-slate-50 p-2.5 text-xs text-slate-600">API keys for this marketplace aren't set on the server yet (see .env.example).</p>}
+            <div className="mt-auto flex gap-2 pt-4">
+              {c.connected ? (
+                <>
+                  <button onClick={() => sync(c.provider)} disabled={busy === c.provider || c.status === 'syncing'} className={`${btn.primary} flex-1 justify-center`}>
+                    <RefreshCw className={`size-4 ${busy === c.provider || c.status === 'syncing' ? 'animate-spin' : ''}`} />Sync now
+                  </button>
+                  <button onClick={() => disconnect(c)} className={btn.secondary}>Disconnect</button>
+                </>
+              ) : (
+                <a href={`/api/oauth/${c.provider}/start`} aria-disabled={!c.configured}
+                  className={`${btn.primary} flex-1 justify-center ${c.configured ? '' : 'pointer-events-none opacity-50'}`}><Plug className="size-4" />Connect</a>
+              )}
+            </div>
+          </Card>
+        ))}
+        {SOON.map((m) => (
+          <Card key={m.name} className="flex flex-col p-5 opacity-75">
+            <div className="flex items-center gap-3">
+              <span className="grid size-10 place-items-center rounded-lg bg-slate-200 text-lg font-bold text-slate-500">{m.name[0]}</span>
+              <div className="flex-1"><h3 className="font-semibold">{m.name}</h3><Badge>Coming soon</Badge></div>
+            </div>
+            <p className="mt-3 text-sm text-slate-500">{m.desc}</p>
+          </Card>
+        ))}
       </div>
     </>
   )

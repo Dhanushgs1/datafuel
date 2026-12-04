@@ -6,6 +6,7 @@ import { Badge, Stat, td, th } from '../components/Stat'
 import { CATALOG, SALES, SEED_CAMPAIGNS, campaignDays, delta, inLastDays, inr, num, pct, sum, useStored, type Campaign } from '../business'
 import { isoDay, latest, rankChange, seedKeywords, type TrackedKeyword } from '../data'
 import { navigate } from '../router'
+import { CHANNEL_LABEL, LIVE } from '../live'
 
 export function Dashboard() {
   const [range, setRange] = useState<7 | 14 | 30>(30)
@@ -60,8 +61,8 @@ export function Dashboard() {
   return (
     <>
       <PageHeader
-        title="Flipkart Dashboard"
-        subtitle="Sales, advertising and listing health across your Flipkart store"
+        title={`${LIVE.live ? CHANNEL_LABEL[LIVE.channel] : 'Flipkart'} Dashboard`}
+        subtitle={LIVE.live ? `Sales, advertising and listing health · ${LIVE.channels.map((c) => CHANNEL_LABEL[c]).join(' + ')}` : 'Sales, advertising and listing health across your Flipkart store'}
         actions={<Segmented label="Date range" value={range} onChange={setRange} options={[{ value: 7, label: '7D' }, { value: 14, label: '14D' }, { value: 30, label: '30D' }]} />}
       />
 
@@ -70,9 +71,9 @@ export function Dashboard() {
         <Stat label="Units ordered" value={num(m.orders)} change={delta(m.orders, m.ordersPrev)} hint={`vs prev ${range}d`} icon={<ShoppingCart className="size-4" />} />
         <Stat label="Ad spend" value={inr(m.spend, true)} change={delta(m.spend, m.spendPrev)} goodWhenUp={false} hint={`TACoS ${pct(tacos)}`} icon={<Megaphone className="size-4" />} />
         <Stat label="ROAS" value={`${roas.toFixed(2)}x`} change={delta(roas, roasPrev)} hint={`${inr(m.adSales, true)} ad sales`} icon={<Target className="size-4" />} />
-        <Stat label="Est. net profit" value={inr(m.profit, true)} hint={`${pct(m.revenue ? m.profit / m.revenue : 0)} margin`} icon={<TrendingUp className="size-4" />} />
+        <Stat label="Est. net profit" value={inr(m.profit, true)} hint={`${pct(m.revenue ? m.profit / m.revenue : 0)} margin${CATALOG.some((p) => p.costEstimated) ? ' · estimated costs' : ''}`} icon={<TrendingUp className="size-4" />} />
         <Stat label="Returns" value={num(m.returns)} change={delta(m.returns, m.returnsPrev)} goodWhenUp={false} hint={`${pct(m.orders ? m.returns / m.orders : 0)} of units`} icon={<RotateCcw className="size-4" />} />
-        <Stat label="Active listings" value={`${CATALOG.filter((p) => p.listingStatus === 'Active').length}/${CATALOG.length}`} hint="live on Flipkart" icon={<Package className="size-4" />} />
+        <Stat label="Active listings" value={`${CATALOG.filter((p) => p.listingStatus === 'Active').length}/${CATALOG.length}`} hint={LIVE.live ? "listings live" : "live on Flipkart"} icon={<Package className="size-4" />} />
         <Stat label="Stock alerts" value={String(lowStock.length)} hint="SKUs under 21 days cover" icon={<AlertTriangle className="size-4" />} />
       </div>
 
@@ -120,6 +121,7 @@ export function Dashboard() {
               <h2 className="font-semibold text-slate-900">Keyword movers (7d)</h2>
               <button onClick={() => navigate('/flipkart/keyword-tracker')} className="text-sm font-medium text-fuel-600 hover:underline">Tracker →</button>
             </div>
+            {!kwMovers.length && <p className="py-2 text-sm text-slate-500">No keywords tracked yet. Add keywords in the tracker.</p>}
             <ul className="divide-y divide-slate-100 text-sm">
               {kwMovers.map(({ k, ch }) => (
                 <li key={k.id} className="flex items-center justify-between py-2">

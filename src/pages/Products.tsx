@@ -78,7 +78,7 @@ export function Products() {
               <TrendChart dates={s.map((x) => x.date)} format={num} height={200} series={[{ label: 'Units sold', color: '#f97316', values: s.map((x) => x.units), area: true }, { label: 'Returns', color: '#ef4444', values: s.map((x) => x.returns) }]} />
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <label><span className="mb-1 block text-slate-600">Selling price (₹)</span><input type="number" className={input} value={open.price} onChange={(e) => edit(open.fsn, { price: Number(e.target.value) })} /></label>
-                <label><span className="mb-1 block text-slate-600">Landed cost (₹)</span><input type="number" className={input} value={open.cost} onChange={(e) => edit(open.fsn, { cost: Number(e.target.value) })} /></label>
+                <label><span className="mb-1 block text-slate-600">Landed cost (₹){open.costEstimated && open.cost === CATALOG.find((x) => x.fsn === open.fsn)?.cost && <span className="ml-1 text-amber-700">estimated, enter yours</span>}</span><input type="number" className={input} value={open.cost} onChange={(e) => edit(open.fsn, { cost: Number(e.target.value) })} /></label>
                 <label><span className="mb-1 block text-slate-600">Listing status</span>
                   <select className={input} value={open.listingStatus} onChange={(e) => edit(open.fsn, { listingStatus: e.target.value as Product['listingStatus'] })}><option>Active</option><option>Inactive</option><option>Out of stock</option></select></label>
                 <div><span className="mb-1 block text-slate-600">Return rate</span><p className="py-2 font-medium">{pct(open.returnRate)}</p></div>
